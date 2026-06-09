@@ -516,3 +516,144 @@ Violated property:
 VERIFICATION FAILED
 ```
 
+# Bounded Symbolic Execution
+
+注意: 一部内容を前後している，一部省略がある
+
+## Backgroud & Goals
+
+モチベーションと目標はBMCと同じ
+
+プログラムに対して実用的にSafetyの保証を与えたい
+
+## Idea
+
+論理的にありえる実行（分岐パターン）を，制限を使って現実的に網羅する
+  * 構文的にありえる実行（分岐パターン）でも，論理的にありえない実行は含まれない
+
+## CIVL
+
+Bounded Symbolic Executionをベースとするツールの一つとして，CIVLを紹介する
+
+CIVL: Concurrency Intermediate Verification Language
+
+### Example 6.6
+
+例を見るのがもっとも手っ取り早い
+
+```c
+#include <civlc.cvh>
+
+$input int x;
+$input int y;
+
+void maxSwap() {
+    if (x > y) {
+        int t = x;
+        x = y;
+        y = t;
+    }
+}
+``` 
+
+上記のコード（CIVL-C）に対するSymbolic Executionのありうる探索パスは以下の通りになる
+
+![Fig 6.20](image.png)
+
+`x, y`はいずれも値が定まっていないが，`x > y`が真のときと偽のときの各分岐を網羅している
+
+`x > y`のときは，変数のSwapを捕捉している
+
+### どこが有界？ (Example 6.7)
+
+先の例では`x, y`に制限が全くなくても網羅可能だった
+
+一般には分岐が有限とは限らないので，これを十分小さくできるだけの制約を変数に与える必要がある
+
+```c
+#include <civlc.cvh>
+
+$input int e;
+$input int n;
+
+int exponent() {
+    int r = 1;
+    int i = 0;
+    while (i < e) {
+        r = r * n;
+        i = i + 1;
+    }
+    return r;
+}
+
+void main() {
+    int x = exponent();
+    $assert(x >= 0);
+}
+```
+
+上記のコードにおいて，`e`に制約がないと，常に`while`の継続するパスが生まれ有限で網羅ができない
+
+![Fig 6.22](image-1.png)
+
+例として，`e`の具体値を`$input int e = 24;`と与えたり，`$assume(23 <= e && e < 46);`と制約を与えたりすると検証可能になる．
+
+このExampleでは，`n`が負のときに`$assert(x >= 0);`が落ちることが検出され，`$assume(n >= 0);`でアサートが落ちないことを検証できる
+
+### 食事する哲学者の問題(Example 6.8)
+
+CIVLという名前にConcurrentと入るように，並列計算の検証も得意である
+
+食事する哲学者の問題を例に，デッドロックの検出なども可能
+
+```c
+#include <civlc.cvh>
+
+$input int B = 4;   // upper bound on number of philosophers
+$input int n;       // number of philosophers
+$assume (2 <= n && n <= B);
+
+// Each fork will be on the table ($true)
+// or in a hand ($false).
+_Bool forks[n];
+
+void dine(int id) {
+    int left = id;
+    int right = (id + 1) % n;
+
+    while (1) {
+        $when (forks[left])
+            forks[left] = $false;
+
+        $when (forks[right])
+            forks[right] = $false;
+
+        forks[right] = $true;
+        forks[left] = $true;
+    }
+}
+
+void main() {
+    $for (int i : 0 .. n - 1)
+        forks[i] = $true;
+
+    $parfor (int i : 0 .. n - 1)
+        dine(i);
+
+}
+```
+
+### CIVL Details
+
+複数の並列計算モデルをサポートする
+* OpenMP
+* OpenCL
+* CUDA
+
+また，標準で以下をチェックし，
+* デッドロック
+* 0除算
+* Illegal Pointer Deref
+* 配列外参照
+
+`$assert`で任意のSafety記述をして検証することもできる
