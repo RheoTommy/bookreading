@@ -97,6 +97,8 @@ $$
 
 ### Example 6.2
 
+<!-- pp.122-123 -->
+
 2bitカウンターを例に，SATへの帰着を試す
 
 2bitカウンターを$count=ba_(2)$と表し，$s.a, s.b$と参照する
@@ -164,6 +166,8 @@ while (n > 1) {
   n /= 2;
 }
 ```
+
+<!-- p.124, Fig 6.12, 6.13より改変 -->
 
 ループを定数回に制限して展開したプログラムなら，直感的に分析しやすい
 ```c
@@ -296,6 +300,8 @@ CBMCでは，`nondet_`というPrefixを持つ関数を宣言することで非�
 
 #### Example 6.3, 6.4
 
+<!-- p.128, Fig 6.17 -->
+
 $\forall i \in \[0, 100\), a_i = 0$を保証する二通りの方法
 
 ```c
@@ -314,6 +320,8 @@ assert(a[result] == 0);
 非決定的関数`nondet_int()`によって生成される任意の`result`のケースについて，`__CPROVER_assume(cond)`を満たすものだけに制限したとき，`assert(a[result] == 0)`が必ず成功することを検証する
 
 #### Example 6.5: Generator Tips
+
+<!-- p.129 Fig 6.17より改変 -->
 
 ```c
 int valid_number_generator() {
@@ -541,6 +549,8 @@ CIVL: Concurrency Intermediate Verification Language
 
 例を見るのがもっとも手っ取り早い
 
+<!-- p.131 Fig 6.19 -->
+
 ```c
 #include <civlc.cvh>
 
@@ -558,7 +568,7 @@ void maxSwap() {
 
 上記のコード（CIVL-C）に対するSymbolic Executionのありうる探索パスは以下の通りになる
 
-![Fig 6.20](image.png)
+![p.131 Fig 6.20](image.png)
 
 `x, y`はいずれも値が定まっていないが，`x > y`が真のときと偽のときの各分岐を網羅している
 
@@ -592,9 +602,11 @@ void main() {
 }
 ```
 
+<!-- p.132 Fig 6.21 -->
+
 上記のコードにおいて，`e`に制約がないと，常に`while`の継続するパスが生まれ有限で網羅ができない
 
-![Fig 6.22](image-1.png)
+![p.133 Fig 6.22](image-1.png)
 
 例として，`e`の具体値を`$input int e = 24;`と与えたり，`$assume(23 <= e && e < 46);`と制約を与えたりすると検証可能になる．
 
@@ -642,6 +654,8 @@ void main() {
 
 }
 ```
+
+<!-- pp.135 Fig 6.23 -->
 
 ### CIVL Details
 
