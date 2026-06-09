@@ -122,3 +122,397 @@ $$
 
 $k=3$では充足するものがある．
 
+## CBMC
+
+先の例は，BMCの考え方と仕組みをクリプキ構造に対して説明したものだった
+
+Cプログラムに対するBMCツールとして，CBMCというものがあり，以降はこれについて説明をする
+
+### 注意
+
+* CBMCはCプログラムから直接SAT論理式を作る
+  * クリプキ構造を経由しない
+    * 先の例はあくまで考え方であって，CBMCが直接利用するアルゴリズムではない
+  * 具体的にどう変換するかは説明されていない
+
+### Goal
+
+Cプログラムに対して，状態の制限された有限の実行で終わるプログラムに変換し，SATに帰着してSafetyを検証する
+
+説明すること：
+* 状態を制限し有限の実行で終わるプログラムに変換する方法
+* Safety検証を組み込む方法
+
+説明しないこと：
+* SATへの帰着方法
+
+### 有限化のアイデア: ループ展開
+
+クリプキ構造の例では，**実行パスの長さ$k$**で制限をかけていた
+
+Cプログラムにおいて，このパスの長さは自明ではない
+* 何をもって1単位の実行なのか自明でない
+* 1単位の実行が分かったとしてプログラムのどこまでが網羅的に検証されたか自明でない
+  * 以下のプログラムで実行パスの長さが10以下とは，どんな場合か？
+```c
+int n = 22;
+int cnt = 0;
+
+while (n > 1) {
+  if (n % 2 != 0) n -= 1;
+  cnt += 1;
+  n /= 2;
+}
+```
+
+ループを定数回に制限して展開したプログラムなら，直感的に分析しやすい
+```c
+int n = 22;
+int cnt = 0;
+
+if (n > 1) { // iter 1
+  if (n % 2 != 0) n -= 1;
+  cnt += 1;
+  n /= 2;
+
+  if (n > 1) { // iter 2
+    if (n % 2 != 0) n -= 1;
+    cnt += 1;
+    n /= 2;
+
+    if (n > 1) { // iter 3
+      // Body
+
+      if (n > 1) { // iter 4
+        // Body
+      }
+    }
+  }
+}
+```
+上のコードは，ループが高々4回に制限されたコード
+
+このコードなら4ループ以下のすべての場合を検証していると直感的にわかる
+
+CBMCでは，このループ展開回数を$k$としている
+  * この$k$はCBMCが自動で導出したり，手動で設定したりする
+  * 手動設定時，標準ではすべてのループに同じ$k$を使う
+    * 個別調整も可能
+
+#### $k$が十分であることをどうやって把握する？
+
+展開アサーションを利用する
+
+```c
+int n = 22;
+int cnt = 0;
+
+if (n > 1) { // iter 1
+  if (n % 2 != 0) n -= 1;
+  cnt += 1;
+  n /= 2;
+
+  if (n > 1) { // iter 2
+    if (n % 2 != 0) n -= 1;
+    cnt += 1;
+    n /= 2;
+
+    if (n > 1) { // iter 3
+      // Body
+
+      if (n > 1) { // iter 4
+        // Body
+
+        assert(!(n > 1)) // Unwinding assertion
+      }
+    }
+  }
+}
+```
+
+このアサーションが落ちなければ，ループは4回以内と保証できる
+
+あるいは，アサーションの代わりに`!(n > 1)`かどうかをモニターするだけという方針も可能
+
+* 展開アサーション
+  * Pros: `cond`が最終的に成り立ったこと，すなわちループ回数が$k$回以下なことを保証できる
+  * Cons: 必要な展開回数$k$が非常に大きくなるケースがある
+* モニター
+  * Pros: 必要な$k$が非常に大きい場合でも，違反ケースを検知しつつプログラム全体の検証ができる
+  * Cons: `cond`が成り立たないままループを抜ける違反ケース（元のプログラムでは起こりえないケース）を含んでしまう
+
+#### 補足: Depth-based unwinding
+
+CBMCでも，実は実行ステップ数ベースでの制限が可能
+
+ステップ単位はCBMCの持つグラフ上の命令になるので，非直感的であまり推奨されていない
+
+#### 補足: ループ以外の扱い
+
+* 再帰
+* `goto`
+
+`while`含めていずれもガード付き`goto`に正規化でき，CBMCは統一的に展開している
+
+### Safety記述
+
+プログラムに対して検証したい任意のSafetyは，手動でアサートを入れることで検証可能である
+
+```c
+int n = 22;
+int cnt = 0;
+
+while (n > 1) {
+  if (n % 2 != 0) n -= 1;
+  cnt += 1;
+  n /= 2;
+}
+
+assert(n == 1);
+assert(cnt > 0);
+```
+
+以下のケースに対しては，CBMCが自動でアサーションを生成可能である
+* 配列外参照
+* illegal pointer deref
+* メモリリーク
+* 0除算
+* NaN
+* オーバーフロー，アンダーフロー
+* type cast エラー
+* 未定義のshift演算
+
+### 非決定性の挿入
+
+実用的な検証では，以下のような非決定的な計算を含んだプログラムを検証したい
+* プログラム引数や関数の引数
+* ローカル変数やallocで確保されたメモリの初期値
+* `extern`変数の初期値
+* 非決定的な値を返す関数の戻り値
+
+関数の引数を非決定的な値のまま検証できれば，関数単位で独立して検証し，組み上げることもできる
+
+CBMCでは，`nondet_`というPrefixを持つ関数を宣言することで非決定性を挿入できる
+
+#### Example 6.3, 6.4
+
+$\forall i \in \[0, 100\), a_i = 0$を保証する二通りの方法
+
+```c
+int a[100];
+for (int i = 0; i < 100; i++) assert(a[i] == 0);
+```
+
+```c
+int nondet_int();
+int a[100], result;
+
+result = nondet_int();
+__CPROVER_assume(result >= 0 && result < 100);
+assert(a[result] == 0);
+```
+非決定的関数`nondet_int()`によって生成される任意の`result`のケースについて，`__CPROVER_assume(cond)`を満たすものだけに制限したとき，`assert(a[result] == 0)`が必ず成功することを検証する
+
+#### Example 6.5: Generator Tips
+
+```c
+int valid_number_generator() {
+  int result = nondet_int();
+  __CPROVER_assume(p(result)); // any limitations
+  return result;
+}
+```
+
+特定条件を満たす任意の変数をこの関数で表現すると便利
+
+#### 非決定的な参照透過関数の挿入
+
+`nondet_`は任意の非決定性を想定する(e.g. 乱数)
+
+`__CPROVER_uninterpreted_`をPrefixに持つ名前の関数を指定すると，非決定的だけど参照透過な任意の関数を想定できる(e.g. 任意のhash関数)
+
+決定的だけど任意の関数`f`に対して検証したいとき，`__CPROVER_uninterpreted_`を使うとありえないケースを除外できる
+  * hash関数が呼ぶたびに違う値を返す時に起こるバグ，は考える必要がない
+
+## Further Reading
+
+今回はBMCとしてSATに帰着するものを扱ったが，SMT（量化子なし一階述語論理式の充足可能性問題）に帰着するものもある
+
+### 試してみた
+
+#### 最初の例
+
+```c
+int main() {
+    int n = 22;
+    int cnt = 0;
+
+    while (n > 1) {
+        if (n % 2 != 0) n -= 1;
+        cnt += 1;
+        n /= 2;
+    }
+
+    assert(n == 1);
+    assert(cnt > 0);
+
+    return 0;
+}
+```
+
+```console
+ cbmc example-cbmc1.c --unwind 4
+CBMC version 6.6.0 (cbmc-6.6.0) 64-bit x86_64 linux
+Type-checking example-cbmc1
+file example-cbmc1.c line 11 function main: function 'assert' is not declared
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Starting Bounded Model Checking
+Passing problem to propositional reduction
+converting SSA
+Running propositional reduction
+SAT checker: instance is SATISFIABLE
+
+** Results:
+example-cbmc1.c function main
+[main.unwind.0] line 5 unwinding assertion loop 0: FAILURE
+[main.overflow.1] line 6 arithmetic overflow on signed - in n - 1: SUCCESS
+[main.overflow.2] line 7 arithmetic overflow on signed + in cnt + 1: SUCCESS
+[main.assertion.1] line 11 assertion n == 1: SUCCESS
+[main.assertion.2] line 12 assertion cnt > 0: SUCCESS
+
+** 1 of 5 failed (2 iterations)
+VERIFICATION FAILED
+```
+
+```console
+ cbmc example-cbmc1.c --unwind 5
+CBMC version 6.6.0 (cbmc-6.6.0) 64-bit x86_64 linux
+Type-checking example-cbmc1
+file example-cbmc1.c line 11 function main: function 'assert' is not declared
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Starting Bounded Model Checking
+
+** Results:
+example-cbmc1.c function main
+[main.overflow.1] line 6 arithmetic overflow on signed - in n - 1: SUCCESS
+[main.overflow.2] line 7 arithmetic overflow on signed + in cnt + 1: SUCCESS
+[main.assertion.1] line 11 assertion n == 1: SUCCESS
+[main.assertion.2] line 12 assertion cnt > 0: SUCCESS
+
+** 0 of 4 failed (1 iterations)
+VERIFICATION SUCCESSFUL
+```
+
+unwind 4だと展開数が不足してunwinding assertionが落ちることが確認できる
+
+unwind 5だと十分な展開数であり，かつすべてのアサート（自動生成を含む）が通ることが保証される
+
+#### `__CPROVER_uninterpreted`を使う例
+
+以下のコードの`n1`と`n2`は一致する
+
+```c
+int __CPROVER_uninterpreted_gen_n();
+
+int log2(int n) {
+    int cnt = 0;
+
+    while (n > 1) {
+        if (n % 2 != 0) n -= 1;
+        cnt += 1;
+        n /= 2;
+    }
+
+    assert(n == 1);
+    return cnt;
+}
+
+int main() {
+    int n1 = __CPROVER_uninterpreted_gen_n();
+    int n2 = __CPROVER_uninterpreted_gen_n();
+
+    int cnt1 = log2(n1);
+    assert(cnt1 >= 0);
+    int cnt2 = log2(n2);
+    assert(cnt2 >= 0);
+
+    assert(cnt1 == cnt2);
+    return 0;
+}
+```
+
+実は`n=0`で落ちる
+
+```console
+ cbmc example-cbmc2.c --unwind 31 --trace
+CBMC version 6.6.0 (cbmc-6.6.0) 64-bit x86_64 linux
+Type-checking example-cbmc2
+file example-cbmc2.c line 12 function log2: function 'assert' is not declared
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Starting Bounded Model Checking
+Passing problem to propositional reduction
+converting SSA
+Running propositional reduction
+SAT checker: instance is SATISFIABLE
+Building error trace
+Running propositional reduction
+SAT checker: instance is UNSATISFIABLE
+
+** Results:
+example-cbmc2.c function log2
+[log2.unwind.0] line 6 unwinding assertion loop 0: SUCCESS
+[log2.overflow.1] line 7 arithmetic overflow on signed - in n - 1: SUCCESS
+[log2.overflow.2] line 8 arithmetic overflow on signed + in cnt + 1: SUCCESS
+[log2.assertion.1] line 12 assertion n == 1: FAILURE
+
+example-cbmc2.c function main
+[main.assertion.1] line 21 assertion cnt1 >= 0: SUCCESS
+[main.assertion.2] line 23 assertion cnt2 >= 0: SUCCESS
+[main.assertion.3] line 25 assertion cnt1 == cnt2: SUCCESS
+
+Trace for log2.assertion.1:
+
+State 13 file example-cbmc2.c function main line 17 thread 0
+----------------------------------------------------
+  return_value___CPROVER_uninterpreted_gen_n=0 (00000000 00000000 00000000 00000000)
+
+State 14 file example-cbmc2.c function main line 17 thread 0
+----------------------------------------------------
+  n1=0 (00000000 00000000 00000000 00000000)
+
+State 17 file example-cbmc2.c function main line 18 thread 0
+----------------------------------------------------
+  return_value___CPROVER_uninterpreted_gen_n$0=0 (00000000 00000000 00000000 00000000)
+
+State 18 file example-cbmc2.c function main line 18 thread 0
+----------------------------------------------------
+  n2=0 (00000000 00000000 00000000 00000000)
+
+State 23 file example-cbmc2.c function main line 20 thread 0
+----------------------------------------------------
+  n=0 (00000000 00000000 00000000 00000000)
+
+State 25 file example-cbmc2.c function log2 line 4 thread 0
+----------------------------------------------------
+  cnt=0 (00000000 00000000 00000000 00000000)
+
+Violated property:
+  file example-cbmc2.c function log2 line 12 thread 0
+  assertion n == 1
+  n == 1
+
+
+
+** 1 of 7 failed (2 iterations)
+VERIFICATION FAILED
+```
+
