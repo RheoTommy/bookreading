@@ -16,6 +16,29 @@
 #show raw.where(block: true): set text(size: 13pt)
 #let csize(s, body) = { show raw.where(block: true): set text(size: s); body }
 
+// Frame all code blocks with a thin light border; add line numbers to C code
+#show raw.where(block: true): it => {
+  let frame = block.with(
+    width: 100%,
+    stroke: 0.5pt + luma(200),
+    radius: 3pt,
+    inset: (x: 0.6em, y: 0.55em),
+  )
+  if it.lang == "c" {
+    frame(grid(
+      columns: (auto, 1fr),
+      align: (right, left),
+      column-gutter: 0.7em,
+      row-gutter: 0.45em,
+      ..it.lines
+        .map(l => (text(fill: luma(150), size: 0.85em, str(l.number)), l))
+        .flatten(),
+    ))
+  } else {
+    frame(it)
+  }
+}
+
 #let ksat = $tack.r.double$
 #let knsat = $tack.r.double.not$
 
@@ -470,6 +493,7 @@ int main() {
 ```
 ]
 ][
+#uncover("2-")[
 #csize(9.5pt)[
 ```console
 $ cbmc example-cbmc2.c --unwind 31 --trace
@@ -486,9 +510,12 @@ Trace for log2.assertion.1:
 VERIFICATION FAILED
 ```
 ]
+]
 
 - `n1` と `n2` は一致（参照透過性）→ `cnt1 == cnt2` は SUCCESS
+#uncover("2-")[
 - 実は `n = 0` で `assert(n == 1)` が落ちる（反例トレース付き）
+]
 ]
 
 = Bounded Symbolic Execution
