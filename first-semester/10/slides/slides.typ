@@ -1,5 +1,6 @@
 #import "@preview/touying:0.6.1": *
 #import themes.metropolis: *
+#import "@preview/curryst:0.5.1": rule, prooftree
 
 #show: metropolis-theme.with(
   aspect-ratio: "16-9",
@@ -217,7 +218,7 @@ Theoretical Backgroundから説明する
   - 意味: $P$ を満たす状態で $S$ を実行し，*終了したならば*，終了状態で $Q$ が成り立つ
 ]
 
-- 「終了したならば」→ これは*部分正当性*．停止性は問わない（→ §停止性）
+- 「終了したならば」→ これは*部分正当性 (partial correctness)*．停止性は問わない（→ §停止性）
 - コードを実行せずに，*すべての入力状態*について一度に主張している
 
 #v(0.5em)
@@ -239,7 +240,8 @@ Theoretical Backgroundから説明する
 
 - 関数呼び出し・ループはまだ*無い*
 - Cとの差分（副作用・`return` など）は最後に回収する
-// お気持ちで文法を定義しているから，完全性とか健全性とか怪しいけど大丈夫?
+
+#text(size: 14pt)[補足: これは定番の教科書言語（いわゆるwhile言語．whileは後で足す）の核．この上のHoare論理は*健全*かつ*相対完全*（真なTripleには必ず証明がある; Cook 1978）と知られていて，文法を固定して進めて問題ない]
 
 == 証明規則: 大きな文を小さく割る
 
@@ -249,7 +251,7 @@ Theoretical Backgroundから説明する
 ]
 
 - 読み方: 線の上の2つが示せれば，下が言える
-- $R$ は*中間述語*と呼ばれ，「発明(Invent)」する必要がある ← 自動化の障害
+- $R$ は*中間述語 (intermediate predicate)*と呼ばれ，「発明 (invent)」する必要がある ← 自動化の障害
 
 #v(0.5em)
 #theory[
@@ -272,8 +274,8 @@ Theoretical Backgroundから説明する
   関数まるごとの規則
   $ frac({P} "body" {Q}, {P} "void m() {body}" {Q}) $
   - 契約 $(P, Q)$ の検証は，本体の検証に帰着する
+  - 文法にも関数*定義* `void m() {S}` をここで足す（関数*呼び出し*は§関数呼び出しで足す）
 ]
-// この時点だと関数定義という文法は未定義なのでは？
 
 == Example 10.1: swap
 
@@ -295,7 +297,7 @@ Theoretical Backgroundから説明する
   古典的なHoare論理で書くと：
   #theory[
     $ {x = A and y = B} "swap()" {x = B and y = A} $
-    - $A$, $B$: *論理変数*．あり得るすべての値について暗黙に成り立つ
+    - $A$, $B$: *論理変数 (logical variable)*．あり得るすべての値について暗黙に成り立つ
   ]
   典型的な用途は「元の値の保持」
 
@@ -304,21 +306,25 @@ Theoretical Backgroundから説明する
 
 == Example 10.2: swapの証明
 
-各文の間の*中間述語*をすべて書き下す（本では証明木の形）：
+規則を*下から上に*当てて，代入の公理に帰着するまで分解する：
 
 #theory[
-  #set text(size: 15.5pt)
-  ${x = A and y = B}$ \
-  #h(1.5em) `int t = x;` \
-  ${x = A and y = B and t = A}$ \
-  #h(1.5em) `x = y;` \
-  ${x = B and y = B and t = A}$ \
-  #h(1.5em) `y = t;` \
-  ${x = B and y = A}$
+  #set text(size: 9pt)
+  #align(center, prooftree(
+    rule(
+      ${x = A and y = B} #raw("swap()") {x = B and y = A}$,
+      ${x = A and y = B} #raw("int t = x") {x = A and y = B and t = A}$,
+      rule(
+        ${x = A and y = B and t = A} #raw("x = y; y = t") {x = B and y = A}$,
+        ${x = A and y = B and t = A} #raw("x = y") {x = B and y = B and t = A}$,
+        ${x = B and y = B and t = A} #raw("y = t") {x = B and y = A}$,
+      ),
+    ),
+  ))
 ]
-// 本書と同じ証明木のほうがうれしいかも
 
-- 各ステップは代入の公理で確認できる（事後条件を逆向きに置換）
+- 一番下が示したいこと．葉がすべて代入の公理のインスタンスになったら証明完了
+- 途中に挟まる述語が中間述語．`int t = x` は文法上は代入 $t := x$ の扱い（型・宣言は無視）
 - 厳密には弱化・強化の規則も要る（本の脚注．本書の範囲外）
 
 == 中間述語は「計算」できる (Dijkstra 1976)
@@ -345,8 +351,9 @@ $Q = (x = B and y = A)$ から後ろ向きに計算するだけ：
   $
     op("wp")(#raw("y = t"), space x = B and y = A) & = (x = B and t = A) \
     op("wp")(#raw("x = y"), space x = B and t = A) & = (y = B and t = A) \
-    op("wp")(#raw("int t = x"), space y = B and t = A) & = (y = B and x = A) //ここ一応`int t = x`ではなく`t = x`のほうが文法定義的には正しいのではないか？例とはズレるけど．一言添えてもいいかも
+    op("wp")(#raw("t = x"), space y = B and t = A) & = (y = B and x = A)
   $
+  #text(size: 13pt)[（コードの `int t = x` は，文法上の代入 $t := x$ として計算．型は無視）]
 ]
 
 - Example 10.2 で発明した中間述語が，置換だけで出てきた
@@ -390,19 +397,17 @@ $Q = (x = B and y = A)$ から後ろ向きに計算するだけ：
 
 == 検証はmodular
 
-// この周辺に関数定義のSyntax導入をしてもいいのでは？あと文法に何を足したか明示したほうがいいのでは？
+#theory[
+  文法の拡張: $ S ::= dots quad | quad m() $ （関数呼び出し文．引数付き $m(x)$ も同様）
+]
 
-- 関数ごとに*独立*に検証する．呼び出しはインライン展開しない
-  - 呼び出しの深さに依存しない／再帰でも破綻しない／実装のないライブラリ関数も扱える
+- 関数ごとに*独立*に検証する．呼び出しはインライン展開しない（再帰・実装のないライブラリ関数でも破綻しない）
 - 呼び出し先については，実装ではなく*契約だけ*を使う
 
 #theory[
   $ frac(P => "Pre"_m (x) quad P and "Post"_m (x) => Q, {P} space m(x) space {Q}) $
-  （$"Pre"_m (x)$, $"Post"_m (x)$: $m$ の事前・事後条件に実引数 $x$ を代入したもの）
-
-  証明義務は2つ:
-  - 呼ぶ時点で $m$ の事前条件が成り立っている
-  - $m$ の事後条件から，示したい $Q$ が出る
+  - $"Pre"_m (x)$, $"Post"_m (x)$: $m$ の事前・事後条件に実引数 $x$ を代入したもの
+  - 証明義務は2つ: 呼ぶ時点で $m$ の事前条件が成り立つ／$m$ の事後条件から $Q$ が出る
 ]
 
 == Example 10.3: activityBonus
@@ -442,9 +447,23 @@ $Q = (x = B and y = A)$ から後ろ向きに計算するだけ：
 ]
 
 - `activityBonus` の検証で `addCredits` の*本体は見ない*．`ensures` だけから事後条件を導く
-- 呼ぶ側の義務: `c >= 0` を確認（`bonus >= 0` から明らか）
 
-// ここに，理論の証明木スタイルかそれを簡略化したもので，実際にどういうステップの検証をするか示したほうが良いのでは？
+== Example 10.3: 検証のステップ
+
+`s->status == bachelor` で，加算後も180を超えないケースの検証（本文の例）：
+
+#theory[
+  #set text(size: 15pt)
+  + 仮定できるもの＝ `activityBonus` の requires とケースの仮定：
+    `0 <= bonus <= 5`，`s->active == true`，`s->status == bachelor`，`\old(s->credits) + bonus <= 180`
+  + 呼ぶ*前*の義務＝ `addCredits` の requires の確認：
+    `c >= 0` ⟸ `0 <= bonus` ✓
+  + 呼んだ*後*に使えるのは `addCredits` の ensures だけ：
+    `s->credits == \old(s->credits) + bonus`
+  + 1と3から，`behavior Bachelor` の ensures（180以下なら加算値）が出る ✓
+]
+
+- 前頁の関数呼び出し規則を1回当てたのと同じこと．どの行も*契約の式*しか使っていない
 
 == ところが，これでは足りない例 (Example 10.4)
 
@@ -494,7 +513,7 @@ $Q = (x = B and y = A)$ から後ろ向きに計算するだけ：
 - modular検証には，契約(`requires`, `ensures`)に加えて次の情報が要る：
   - *フレーム*: 関数が変更しうる場所
   - *アンチフレーム*: 変更しない場所
-- `ensures` だけからは「何が変わらないか」が出てこない．これが*フレーム問題*
+- `ensures` だけからは「何が変わらないか」が出てこない．これが*フレーム問題 (frame problem)*
   - 名前はAI由来（McCarthy & Hayes 1969）．「変化しないものをいちいち全部書きたくない」問題の検証版
 
 #v(0.5em)
@@ -552,18 +571,19 @@ void moveHorizontal(int dx) { x = x + dx; }
 
 == whileの規則
 
-// 文法定義を入れたほうがいいのでは？
+#theory[
+  文法の拡張: $ S ::= dots quad | quad "while" c "do" S $
+]
 
 #theory[
   $ frac({c and I} S {I}, {I} "while" c "do" S {not c and I}) $
-  - $I$: *ループ不変条件*．どの周回でも保存される述語
+  - $I$: *ループ不変条件 (loop invariant)*．どの周回でも保存される述語
   - ループ後には $not c and I$ が使える
 ]
 
-// while文に対して一般に静的検証の文脈で言えることはこれだけであると言えるか？つまり，ループ回数が不明な場合c,Iより強い情報は得られない？
 - 「$c$ が成り立ってもう一周するなら，本体の前後で $I$ が保たれる」を示す
-- $I$ は一般に自動では見つからない
-  → wpのようには計算できない → *人間が注釈で与える*
+- $I$ は一般に自動では見つからない → wpのようには計算できない → *人間が注釈で与える*
+- この形で足りるのか？ → 部分正当性の範囲では足りる：真なTripleにはそれを導ける $I$ が必ず*存在する*（相対完全性）．難しいのは存在ではなく*発見*
 
 == loop invariant の証明義務
 
@@ -665,7 +685,7 @@ $I$ を与えたら，示すべきことは3つ：
   → 自動推論は現役の研究テーマ（→ Further Reading）
 ]
 
-== 補足？: assert
+== 補足: assert
 
 `assert P;` を任意の地点に置ける：
 
@@ -686,7 +706,7 @@ int x = a*a + 2*a*b + b*b;
 
 == Example 10.7: ghost変数とループ
 
-（そんなに面白い例ではなさそう？）
+例としては地味だが，実務のハマりどころを2つ含む：
 
 #csize(11.5pt)[
   ```c
@@ -723,7 +743,7 @@ int x = a*a + 2*a*b + b*b;
 == 停止性はLiveness
 
 - 停止しない反例は*無限実行* → 実行時検査では原理的に検出できない
-- 静的なら証明できる：*完全正当性* $[P] space S space [Q]$(完全正当性のあるHoare Triple)
+- 静的なら証明できる：*完全正当性 (total correctness)* $[P] space S space [Q]$（完全正当性版のHoare Triple）
   - さっきまでのHoare Triple: ${P} space S space {Q}$ は部分正当性のみ
   - ほとんどの規則は部分正当性と同じ．違うのは*ループだけ*
 
@@ -758,8 +778,9 @@ int x = a*a + 2*a*b + b*b;
 = 試してみた（Frama-C / WP）
 
 == セットアップ
-// 後で手動で再確認（あるいはデモ）できるよう実験環境を残してほしい
+
 - Frama-C 32.1 + Alt-Ergo（Docker イメージ `framac/frama-c:32.1`）
+  - 再現は `10/wp-demo.sh`（要Docker）．「落ちる版」の生成込みで一括実行できる
 - 検証は `frama-c -wp <file.c>`
   - wpを計算して検証条件（goal）を作り，ソルバに投げる，あの図の通りの動き
 
