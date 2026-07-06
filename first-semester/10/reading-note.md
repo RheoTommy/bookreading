@@ -1,0 +1,193 @@
+- # Static Annotation Checking
+	- 実行時アノーテーション検査では，一般に100%の正しさの保証を与えられない
+		- 可能なすべての実行パスのカバレッジを100%にできないだろう
+		- 状態が有限で理論上網羅が可能だとしても，パフォーマンスに難がある
+	- **Program Logics**（プログラム論理）は実行を伴わずにプログラムを扱うアイデアで，静的アノーテーション検査ツールとして実装されている
+		- ACSLなら，WPプラグインとして
+		- JMLなら，OPENJMLなどいくつかの実装がある
+	- ACSLとJMLのそれぞれについて静的アノーテーション検査ツールを見ていく
+- ## 10.1 History and Background
+	- プログラム論理と事前・事後条件によるプログラム検証のアイデアは16世紀から
+		- Bob Floydが事前・事後条件を初めて提唱，命令的でない方法で振る舞いの記述をすることを模索
+		- Tony Hoareがプログラム論理をホーア論理として定式化
+	- ホーア論理はIntermediate Predicates（中間述語）のInvent（発明）が必要
+		- Q: それってどんなもの？具体例で知りたい
+	- DijkstraはWeakest Precondition（最弱事前条件）の計算のみで，事後条件を保証するのに十分であることを発見
+	- 1990年代終わりに，Javaプログラムの検証のためのツールがたくさん作られた
+		- なぜJavaか？：Javaは言語仕様に記述されるくらいに明確なSemanticsを持っていたため
+		- e.g. Loop, Krakatoa, Key, Jack, Esc/Java
+	- Jmlがこれらの標準化先として選ばれ，今はOpenJmlとKeyがJmlアノーテー霊を用いた著名なツールとなった
+	- 他言語にも，CodeContractsやSpec#などというツールがあった
+	- 2009年には，この技術をもとにCプログラム用の検証ツールFrama-cをもたらした
+		- CはSemanticsがunderspecified(仕様不足)だから不可能と思われた検証を成し遂げた
+		- Q: Underspecifiedだと不可能とされたのはなぜか？
+- ## 10.2 Hoare Logic and Weakest Preconditions
+	- 静的検証技術の説明の前に，Theoretial Backgroundであるホーア論理とダイクストラの最弱事前条件について記す
+	- Hoare Triple $\{P\}S\{Q\}$
+		- $P$ は事前条件， $Q$ は事後条件， $S$ は文
+		- $P,S,Q$ が以上のHoare Tripleであるとは， $S$ が状態 $x$ ( $P$ を満たす)で実行され状態 $y$ で終わるとき， $y$ は $Q$ を満たす
+	- ホーア論理のアイデアは，大きな文 $S$ への正当性保証を，小さく分解することである．
+	- 文 $S$ が $S_1, S_2$ の順次合成 $S_1;S_2$ であるとき， $\{P\}S\{Q\}$ を示したいとする
+		- $\{P\}S\{Q\} = \{P\} S_1 ; S_2 \{Q\}$
+		- 適当な $R$ であって， $\{P\}S_1\{R\} \land \{R\}S_2\{Q\}$ が言えれば十分
+		- Q: この $R$ がIntermediate Predicatesかな？
+		- 証明規則として，横線スタイルで画像のように記述する
+			- ![image.png](../assets/image_1783306821956_0.png)
+			- 下が成り立つのに，上の条件は十分である
+		- 順次合成以外の例として，if-then-elseについても以下の通り
+			- ![image.png](../assets/image_1783306884176_0.png)
+	- 重要な公理として，Assignment Axiom(代入の公理)がある
+		- $\{Q[x := E]\}x:=E\{Q\}$
+		- 条件 $Q$ における変数 $x$ を $E$ に**置換**して成り立つ
+		  ならば  
+		  プログラム変数 $x$ に式（値？） $E$ を**代入**しても事後条件 $Q$ が成り立つ  
+		- Q: $Q$ に含まれる $x$ って何変数？メタ変数ではないよね？条件式すなわち論理式を記述するSyntaxにおける変数？それに対してx:=Eの代入におけるx,EはプログラムのSyntaxにおけるものだよね？同一視しないほうがいい？区別するときの良い使い分けはあるか？
+	- 関数宣言に関する規則
+		- ![image.png](../assets/image_1783307347659_0.png)
+		- Q:これ下部分は，`void m() {body}`とあるが，これは関数宣言だけでなく実行をも意味している？つまり`void m() {body}; m()`みたいなものか？
+	- 以上Hoare Logicの特徴：コードの実行を伴わずに関数に関する性質を証明可能
+	- ### Example 10.1
+		- `swap()`が変数の初期値に関わらず，`x``y`を入れ替えることの証明
+		- ACSLでの関数宣言と事前・事後条件の記述例
+			- ![FIg. 10.2](../assets/image_1783307536877_0.png)
+		- (classical) Hoare Logicでの記述
+			- $\{x = A \land y = B\} swap() \{x = B \land y = A\}$
+			- $A, B$ はLogical Variable（論理変数）と呼ばれ，暗に $x,y$ としてあり得る任意の値を考慮するCorrectness Tripleとなっている
+			- 典型的な用途は変数の元の値の保持で，これはJMLやACSLでは`\old`として記述される
+	- ### Example 10.2
+		- Example 10.1の証明を証明木として与える
+		- Bottom to Topで読むと良い
+		- いくつかの推論規則をたどり，Hoare Logicの公理に帰着する
+		- ![image.png](../assets/image_1783307926693_0.png)
+	- Total Correctness（完全正当性）について
+		- 今までのHoare TripleはPartial Correctness（部分正当性）：関数が終了すれば，事後条件が成立する
+		- 完全正当性を記述するときは， $[P]S[Q]$ で書く
+			- $P$ を満たす状態 $x$ から $S$ を実行したら， $S$ は状態 $y$ で**終了し** $y$ において $Q$ が成り立つ
+			-
+	- Mechanising Hoare Logic（ホーア論理の機械化）
+		- 以上の話において，関数に対する性質の証明には，中間述語 $R$ をうまく考える必要があった（inventする必要がある）
+		- Dijkstraにより，事後条件 $Q$ を保証する最小述語が計算可能と示された
+			- よって，事前条件 $P$ が $Q$ に対する最弱事前条件 $R$ を含意することを示せばいい
+		- $wp(S,Q)$ を $\{wp(S, Q)\}S\{Q\}$ が正しいTripleとなる最弱の述語として， $wp(S, Q)$ は以下のように計算可能
+			- ![image.png](../assets/image_1783308430620_0.png)
+			- $wp(S,Q)$ の $S$ 側をパターンマッチして再帰的に分解
+				- $S_1; S_2$ なら条件側で包む
+				- `if-then-else`ならそれぞれのブランチでの $wp$ を計算してメタ論理記号で合成
+				- Q:メタ論理記号って言い方正しい？
+			- $S$ が代入単体なら置換でOK
+			- Q: Sに代入以外の要素が来ることは？空になるとかは？
+		- 関数 $B$ に対して $\{P\}B\{Q\}$ を示したいとき
+			- （ $\{wp(B,Q\}B\{Q\}$ なので） $P \implies wp(B,Q)$ を示せばよい
+			- $P$ も $wp(B,Q)$ も一階述語論理における述語である
+				- Q:そうなの？今対象としているプログラムのSyntax(Semantics)に対して一階述語論理で十分な説明とかってある？既知として進められている？触れられていない？
+			- 自動定理証明器をこれに適用すればよい！
+	- 現実的なプログラムに対して：
+		- 副作用やreturn/breakによる唐突な終了などに対応する工夫が必要
+		- 各種ツールはうまいことやっているよ
+		- Q: 基本的な発想はどんな感じ？
+- ## 10.3 Reasoning about Function Calls
+	- ホーア論理形式のアプローチでは検証がModularである．各関数は独立に検証でき，関数本体内の関数呼び出しは関数仕様によって近似される．
+		- Q：近似とは？
+	- ### Example 10.3
+		- `activityBonus`は`addCredits`を呼ぶ．
+		- これはインライン展開されず，`addCredits`のspecificationを利用する
+		- ![Fig. 9.3](../assets/image_1783315742160_0.png)
+		- ![Fig. 7.3](../assets/image_1783315945605_0.png)
+		- `activityBonus`にて`s->credits+ + bonus <= 180` (`s->status == bachelor`)なケースの検証をしているとして，事後条件を保証するための証明手順．
+			- `activityBonus`の`requires`と`behavior Bachelor:`の`requires`:
+			  logseq.order-list-type:: number
+			  `0<=bonus` $\land$ `bonus<=5` $\land$ `s->active==true` $\land$ `s->status == bachelor`  
+			- $\implies$ `\old(s->credits) + bonus <= 180` (case distinction)
+			  logseq.order-list-type:: number
+			- $\implies$ `s->credits == \old(s->credits) + bonus` (`addCredits`の`ensures`)
+			  logseq.order-list-type:: number
+			- $\implies$ `s->credits == \old(s->credits) + bonus` (`activityBonus`の`ensures`)
+			  logseq.order-list-type:: number
+			- Q: 原理的には`activityBonus`の事前条件＋分岐条件を事前条件とし，`addCredits`の仕様（Triple）を既知としたときに`activityBonus`の事後条件を証明できるか，に帰着すると思うが，ここで示されている手順は何か適当に1つを選んで部分的に表記したもの？それともアルゴリズム的にある一定の手順で作ったら必ずこれが得られるもの？説明の都合上適当なものを出したと推測している
+			- Q: この章で話している内容って，Hoare Logic全般と思っていたけど，急にACSLの話をしている？
+		- さらに`addCredits`の`requires`に`c>=0`があるので`bonus>=0`が満たされていることの証明が必要だが，明らか
+		- 一連の証明規則を以下のように記述可能
+			- ![image.png](../assets/image_1783316740134_0.png)
+			- Q: 関数呼び出し`m(x)`に関するTripleを証明するには，関数`m`の事前・事後条件の引数`x`を適当に置換した`Pre_m(x), Post_m(x)`について上記のImpliesが必要ということ？
+	- ### Example 10.4 Frame Problem
+		- 先に示したような関数適用に関する検証の推論規則は常に有効と限らない
+		  -> Frame Problem  
+		- ![Fig. 10.3](../assets/image_1783317084986_0.png)
+		- ![Fig. 10.4](../assets/image_1783317101602_0.png)
+		- `Line#isHorizontal()` ensures `\result == (begin.getY() == end.getY())`
+			- where `Line(Point begin, Point end)`
+		- `Point#moveHorizontal(int dx)` ensures `this#x == \old(this#x) + dx`
+		- 示したいのは，`stretchLine(int dx)`:
+		  `requires dx >= 0 && isHorizontal()`  
+		  `ensures isHorizontal()`  
+			- `Line#isHorizontal()`の検証には`begin, end`の`y`についての情報が必要だが，`Point#moveHorizontal(int dx)`は`x`についての事前・事後条件しか記述していない
+			  -> 推論規則を適用できない  
+		- フレーム問題として知られ，解決には関数のフレームとアンチフレームを知る必要がある
+			- フレーム：変更されうる変数
+			- アンチフレーム：変更されない変数
+			- Q：フレーム問題ってより広い言葉に思えるが？
+			- Q：フレームとアンチフレームを提示することが唯一解？十分じゃないケースはない？他の代替案のほうが自然なケースはない？
+		- ACSL, JMLではassignable句を使用し，**変更されうる変数の場所のリスト**を指定する
+			- 過剰近所になりうる
+			- 指定がない場合はすべて変更可能としてマーク
+			- 上の例では，`assigns x`を指定し，`y`が変更されないことを暗に指定する
+		- `ensures y == \old(y)`ではダメなのか？
+			- 一般に変更される箇所のほうが少ないのに，変更されない条件を列挙するのは難しい
+	- 一般に，Assignable句を使えば，最弱事前条件は以下のように計算可能
+		- $wp(x.m(), Q) = Pre_m \land (\forall v \in A_m. Post_m \implies Q)$
+		- $x.m()$ を呼び出すので事前条件は必要
+		- $x.m()$ が変更し得るすべての変数 $v$ については， $m$ の事後条件から $Q$ を導けないといけない
+			- assignableであるということは，事後条件以上のことは何もわからないということ
+		- Q: これ読むときは $\forall v \in A_M. Post_m(v) \implies Q(v)$ でいいの？
+- ## 10.4 Statement Annotations
+	- どうやら今まで紹介した基礎的な記法と推論規則じゃ足りないときの様々なAnotationについての紹介か？
+	- ### Asserts
+		- `assert P;`を置ける．
+		- そのポイントで`P`が必ず成り立つことを示す必要がある
+		- そのポイント以降では`P`であることを利用できる
+		- Q:具体例は？何も載っていない
+			- JavaのDecimalの例（参考文献）
+			- 載せて欲しい
+	- ### Loop Specifications
+		- ループ含むときはほぼ必ず追加のAnnotationが必要
+		- まず，Hoare LogicでWhileLoopをどう扱っている？
+			- ![image.png](../assets/image_1783318435212_0.png)
+				- 常に成り立つ $I$ (ループ不変条件)がwhile後も成り立つ
+				- 条件 $c$ はwhile後成り立たない
+			- この $I$ はしばしば自動計算できないので， $I$ として手動で指定し以下を証明する必要がある
+				- 関数の事前条件 $P$ が，ループ開始時に $I$ が成り立つことを保証するのに十分であること
+				- ループ本体が $I$ を保存すること
+				- $\lnot c \land I$ から，ループ直後のコードの最弱事前条件と関数の事後条件を導けること
+		- ACSLでは`loop invariant`や`loop assigns, loop variant`などで指定をする
+		- JMLでは`decreses`がある
+			- Q:具体例なし？
+		- #### Example 10.6
+			- ![Fig. 10.5](../assets/image_1783319102072_0.png)
+			- ![Fig. 10.6](../assets/image_1783319318209_0.png)
+			- ![Fig. 10.7](../assets/image_1783319342564_0.png)
+		- Q: `thirdPower`のループは何やっている？
+		- Searchではループ不変条件のfoundの記述から意図した関数であることが証明できている（意図に即した`loop invariant`の記述になっているかは証明できないが）
+		- `loop variants`で終了することを示すのに必要な条件を記述している
+		- Q:もっと複雑なループだと $I$ を人間で考えるの難しいのでは？
+	- #### Example 10.7
+		- ![Fig. 10. 8](../assets/image_1783320129396_0.png)
+		- `\at(countThings, Pre)`はループ開始前を指す
+		- Q: これ何か面白い例なの？
+	- ループ不変条件がある場合，ランタイムアノーテーションチェッカーも実行中にこれを検証するらしい
+		- Q: 静的チェッカーで検証済みなら絶対成り立つのではなくて？それをする嬉しさは何？
+- ## 10.5 Termination(停止性)
+	- 停止性問題はLiveness Propertyである（いつか必ず終わる $\Leftrightarrow$ $\lnot$ 無限に終わらない）
+		- 反例が無限だからランタイムチェッカーでは歯が立たないタイプの問題
+	- Hoare Logicには部分正当性以外に完全正当性を記述する方法もあると紹介した．ほとんどこれらは同じかたちだが，ループを扱うときは異なる
+		- ![image.png](../assets/image_1783320582332_0.png)
+		- variant expression $V$ として良いものを選ぶ必要がある
+			- 例えば，単調減少しいつか下限になるなど，有限化する性質を持つもの
+			- 一般に自動で見つけられないが，提案するツールはある
+	- Example 10.6の例
+		- `loop variant n-k`
+		- `loop variant length-i`
+- ## 10.6 Further Reading
+	- 本章で扱ったアプローチはSequential（順次）のアプローチ
+	- マルチスレッドプログラムについての適用には，あるスレッドが別スレッドに影響を与えないことを記述する必要がある．
+		- 並行分離論理というものがある（ホーア論理の拡張）
+		- VerCors，VeriFast, Viperなど
