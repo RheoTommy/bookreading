@@ -302,7 +302,7 @@ Theoretical Backgroundから説明する
   #set text(size: 9pt)
   #align(center, prooftree(
     rule(
-      ${x = A and y = B} #raw("swap()") {x = B and y = A}$,
+      ${x = A and y = B} #raw("body") {x = B and y = A}$,
       ${x = A and y = B} #raw("int t = x") {x = A and y = B and t = A}$,
       rule(
         ${x = A and y = B and t = A} #raw("x = y; y = t") {x = B and y = A}$,
@@ -315,7 +315,6 @@ Theoretical Backgroundから説明する
 
 - 一番下が示したいこと．葉がすべて代入の公理のインスタンスになったら証明完了
 - 途中に挟まる述語が中間述語．`int t = x` は文法上は代入 $t := x$ の扱い（型・宣言は無視）
-- 最下段の一歩（body → `swap()`）は関数の規則を使っている（→ §関数呼び出しで導入）
 - 厳密には弱化・強化の規則も要る（本の脚注．本書の範囲外）
 
 == 中間述語は「計算」できる (Dijkstra 1976)
@@ -399,8 +398,6 @@ $Q = (x = B and y = A)$ から後ろ向きに計算するだけ：
   $ frac({P} "body" {Q}, {P} "void m() {body}" {Q}) $
   - 契約 $(P, Q)$ の検証は，本体の検証に帰着する
 ]
-
-- Example 10.1/10.2 の ${dots} "swap()" {dots}$ は，実はこの規則の形だった
 
 == 検証はmodular
 
