@@ -8,7 +8,7 @@
     title: [Static Annotation Checking#linebreak()（静的アノテーション検査）],
     subtitle: [Concise Guide to Software Verification §10 輪読],
     author: [Reo Hitomi],
-    date: datetime(year: 2026, month: 7, day: 16), // TODO: 発表日に合わせる 7/9 and 7/16
+    date: [2026-07-09 ／ 2026-07-16],
     institution: [輪読会],
   ),
 )
@@ -241,8 +241,6 @@ Theoretical Backgroundから説明する
 - 関数呼び出し・ループはまだ*無い*
 - Cとの差分（副作用・`return` など）は最後に回収する
 
-#text(size: 14pt)[補足: これは定番の教科書言語（いわゆるwhile言語．whileは後で足す）の核．この上のHoare論理は*健全*かつ*相対完全*（真なTripleには必ず証明がある; Cook 1978）と知られていて，文法を固定して進めて問題ない]
-
 == 証明規則: 大きな文を小さく割る
 
 #theory[
@@ -268,14 +266,6 @@ Theoretical Backgroundから説明する
 
 - 例: $x := y + 2$ の後で $x > 0$ が欲しい → 事前に $y + 2 > 0$ が必要
 - *向きに注意*: 事後条件から事前条件へ，逆向きに置換が走る
-
-#v(0.5em)
-#theory[
-  関数まるごとの規則
-  $ frac({P} "body" {Q}, {P} "void m() {body}" {Q}) $
-  - 契約 $(P, Q)$ の検証は，本体の検証に帰着する
-  - 文法にも関数*定義* `void m() {S}` をここで足す（関数*呼び出し*は§関数呼び出しで足す）
-]
 
 == Example 10.1: swap
 
@@ -325,6 +315,7 @@ Theoretical Backgroundから説明する
 
 - 一番下が示したいこと．葉がすべて代入の公理のインスタンスになったら証明完了
 - 途中に挟まる述語が中間述語．`int t = x` は文法上は代入 $t := x$ の扱い（型・宣言は無視）
+- 最下段の一歩（body → `swap()`）は関数の規則を使っている（→ §関数呼び出しで導入）
 - 厳密には弱化・強化の規則も要る（本の脚注．本書の範囲外）
 
 == 中間述語は「計算」できる (Dijkstra 1976)
@@ -395,11 +386,23 @@ $Q = (x = B and y = A)$ から後ろ向きに計算するだけ：
 #v(0.5em)
 関数呼び出しを足す．呼び出し先は*契約で近似*する——が，それだけでは穴がある
 
-== 検証はmodular
+== 関数の定義と呼び出しを足す
 
 #theory[
-  文法の拡張: $ S ::= dots quad | quad m() $ （関数呼び出し文．引数付き $m(x)$ も同様）
+  文法の拡張: 関数定義 `void m() {S}` と呼び出し文
+  $ S ::= dots quad | quad m() $
+  （引数付き $m(x)$ も同様）
 ]
+
+#theory[
+  関数まるごとの規則
+  $ frac({P} "body" {Q}, {P} "void m() {body}" {Q}) $
+  - 契約 $(P, Q)$ の検証は，本体の検証に帰着する
+]
+
+- Example 10.1/10.2 の ${dots} "swap()" {dots}$ は，実はこの規則の形だった
+
+== 検証はmodular
 
 - 関数ごとに*独立*に検証する．呼び出しはインライン展開しない（再帰・実装のないライブラリ関数でも破綻しない）
 - 呼び出し先については，実装ではなく*契約だけ*を使う
@@ -454,9 +457,9 @@ $Q = (x = B and y = A)$ から後ろ向きに計算するだけ：
 
 #theory[
   #set text(size: 15pt)
-  + 仮定できるもの＝ `activityBonus` の requires とケースの仮定：
+  + 仮定できるもの; `activityBonus` の requires とケースの仮定：
     `0 <= bonus <= 5`，`s->active == true`，`s->status == bachelor`，`\old(s->credits) + bonus <= 180`
-  + 呼ぶ*前*の義務＝ `addCredits` の requires の確認：
+  + 呼ぶ*前*の義務; `addCredits` の requires の確認：
     `c >= 0` ⟸ `0 <= bonus` ✓
   + 呼んだ*後*に使えるのは `addCredits` の ensures だけ：
     `s->credits == \old(s->credits) + bonus`
@@ -583,7 +586,6 @@ void moveHorizontal(int dx) { x = x + dx; }
 
 - 「$c$ が成り立ってもう一周するなら，本体の前後で $I$ が保たれる」を示す
 - $I$ は一般に自動では見つからない → wpのようには計算できない → *人間が注釈で与える*
-- この形で足りるのか？ → 部分正当性の範囲では足りる：真なTripleにはそれを導ける $I$ が必ず*存在する*（相対完全性）．難しいのは存在ではなく*発見*
 
 == loop invariant の証明義務
 
@@ -685,7 +687,7 @@ $I$ を与えたら，示すべきことは3つ：
   → 自動推論は現役の研究テーマ（→ Further Reading）
 ]
 
-== 補足: assert
+== 補足？: assert
 
 `assert P;` を任意の地点に置ける：
 
@@ -706,7 +708,7 @@ int x = a*a + 2*a*b + b*b;
 
 == Example 10.7: ghost変数とループ
 
-例としては地味だが，実務のハマりどころを2つ含む：
+（そんなに面白い例ではなさそう？）
 
 #csize(11.5pt)[
   ```c
@@ -780,7 +782,6 @@ int x = a*a + 2*a*b + b*b;
 == セットアップ
 
 - Frama-C 32.1 + Alt-Ergo（Docker イメージ `framac/frama-c:32.1`）
-  - 再現は `10/wp-demo.sh`（要Docker）．「落ちる版」の生成込みで一括実行できる
 - 検証は `frama-c -wp <file.c>`
   - wpを計算して検証条件（goal）を作り，ソルバに投げる，あの図の通りの動き
 
